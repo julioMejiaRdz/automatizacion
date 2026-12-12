@@ -1,64 +1,70 @@
-# Automatización — Plantilla IoT MQTT + WebSocket
+<p align="center">
+  <img src="./docs/banner.png" width="100%" alt="automatizacion — Real-time IoT template: PLC → MQTT → Socket.IO → React" />
+</p>
 
-Plantilla base para proyectos de automatización en tiempo real. Los PLC/sensores publican lecturas por MQTT, el backend las reenvía por Socket.IO y un dashboard React autenticado las muestra en vivo.
+<p align="center">
+  <strong>English</strong> &nbsp;·&nbsp; <a href="./README.es.md">Español</a>
+</p>
 
-Incluye autenticación completa (registro, confirmación por correo, recuperación de contraseña, perfil), gestión de dispositivos por API, entorno de desarrollo con Docker y un stack de producción dockerizado que funciona en la red local del cliente solo con HTTP o con HTTPS (certificado propio o Let's Encrypt).
+A starter template for real-time automation projects. PLCs and sensors publish readings over MQTT, the backend relays them over Socket.IO, and an authenticated React dashboard displays them live.
+
+It includes full authentication (sign-up, email confirmation, password recovery, profile), device management through an API, a Docker-based development environment and a dockerized production stack that runs on the client's local network over plain HTTP or with HTTPS (own certificate or Let's Encrypt).
 
 ---
 
 ## Stack
 
-| Capa          | Tecnología                                                                            |
-| ------------- | ------------------------------------------------------------------------------------- |
-| Broker        | Mosquitto 2.1 (MQTT)                                                                  |
-| Backend       | Node.js 24 · TypeScript 6 · Express 5 · Socket.IO 4 · Mongoose 9 · Nodemailer         |
-| Frontend      | React 19 · Vite 8 · TypeScript 6 · Tailwind CSS 4 · shadcn/ui · TanStack Query        |
-| Base de datos | MongoDB 8                                                                             |
-| Seguridad     | JWT · bcrypt · helmet · express-rate-limit · validación de variables de entorno (zod) |
-| Calidad       | ESLint · Prettier · Vitest                                                            |
-| Producción    | Docker Compose · Nginx (reverse proxy; HTTP, HTTPS propio o Let's Encrypt) · certbot  |
+| Layer       | Technology                                                                         |
+| ----------- | ---------------------------------------------------------------------------------- |
+| Broker      | Mosquitto 2.1 (MQTT)                                                               |
+| Backend     | Node.js 24 · TypeScript 6 · Express 5 · Socket.IO 4 · Mongoose 9 · Nodemailer      |
+| Frontend    | React 19 · Vite 8 · TypeScript 6 · Tailwind CSS 4 · shadcn/ui · TanStack Query     |
+| Database    | MongoDB 8                                                                          |
+| Security    | JWT · bcrypt · helmet · express-rate-limit · environment variable validation (zod) |
+| Quality     | ESLint · Prettier · Vitest                                                         |
+| Production  | Docker Compose · Nginx (reverse proxy; HTTP, own HTTPS or Let's Encrypt) · certbot |
 
 ---
 
-## Arquitectura
+## Architecture
 
 ```
-PLC / sensores
-     │  MQTT publish (JSON plano, un topic por dispositivo)
+PLC / sensors
+     │  MQTT publish (flat JSON, one topic per device)
      ▼
 Mosquitto ──────────────────────────────────────────────┐
      │  mqtt://                                          │
      ▼                                                   │
 Backend (Node.js)                                        │
  ├── Express REST  /api/auth, /api/devices, /api/health  │
- ├── Servicio MQTT  se suscribe a los topics de la colección Device
- └── Socket.IO      emite `device-reading` a la room `device-{id}`
-     │  ws://  (JWT en el handshake)
+ ├── MQTT service  subscribes to the topics in the Device collection
+ └── Socket.IO     emits `device-reading` to the `device-{id}` room
+     │  ws://  (JWT in the handshake)
      ▼
 Frontend (React)
- ├── AppLayout (sidebar) + SocketProvider (conexión autenticada)
- └── DashboardView: una tarjeta por dispositivo con sus `fields`
+ ├── AppLayout (sidebar) + SocketProvider (authenticated connection)
+ └── DashboardView: one card per device with its `fields`
 ```
 
-**Flujo de datos**
+**Data flow**
 
-1. Cada dispositivo se registra en MongoDB (colección `Device`) con su `topic` y los `fields` que se muestran.
-2. Al arrancar (y cada vez que se crea, edita o borra un dispositivo) el backend se suscribe a esos topics.
-3. Cuando llega un mensaje, el backend lo normaliza y emite `device-reading` a la room `device-{id}`.
-4. El dashboard pide la lista de dispositivos, se une a sus rooms (`join-device`) y pinta cada lectura. Al unirse recibe de inmediato la última lectura conocida.
+1. Each device is registered in MongoDB (`Device` collection) with its `topic` and the `fields` to display.
+2. On startup (and whenever a device is created, edited or deleted) the backend subscribes to those topics.
+3. When a message arrives, the backend normalizes it and emits `device-reading` to the `device-{id}` room.
+4. The dashboard requests the device list, joins their rooms (`join-device`) and renders each reading. When it joins, it immediately receives the last known reading.
 
-### Formato del payload MQTT
+### MQTT payload format
 
-JSON plano publicado en el topic exacto del dispositivo:
+Flat JSON published to the device's exact topic:
 
 ```json
 { "timestamp": "2026-01-01T12:00:00Z", "temperatura": 25.4, "presion": 1.2, "en_marcha": true }
 ```
 
-- `timestamp` es opcional; si falta se usa la hora en que llegó el mensaje.
-- El resto de claves deben coincidir con `fields[].key` del dispositivo. Se aceptan números, texto, booleanos y `null`; los valores anidados se ignoran.
+- `timestamp` is optional; if missing, the time the message arrived is used.
+- The remaining keys must match the device's `fields[].key`. Numbers, strings, booleans and `null` are accepted; nested values are ignored.
 
-### Dispositivos
+### Devices
 
 ```json
 {
@@ -72,109 +78,109 @@ JSON plano publicado en el topic exacto del dispositivo:
 }
 ```
 
-- `id` es el identificador del dispositivo (p. ej. número de serie) y no se puede cambiar.
-- `topic` debe ser único y sin comodines (`+`, `#`).
-- `label` es opcional (si falta se muestra `key`).
+- `id` is the device identifier (e.g. its serial number) and cannot be changed.
+- `topic` must be unique and contain no wildcards (`+`, `#`).
+- `label` is optional (if missing, `key` is shown).
 
-No hay pantalla de administración: los dispositivos se gestionan con la API (requiere `Authorization: Bearer <token>`) o con el script de seed.
+There is no admin screen: devices are managed through the API (requires `Authorization: Bearer <token>`) or with the seed script.
 
-| Método | Ruta               | Descripción                            |
-| ------ | ------------------ | -------------------------------------- |
-| GET    | `/api/devices`     | Lista los dispositivos                 |
-| GET    | `/api/devices/:id` | Un dispositivo                         |
-| POST   | `/api/devices`     | Crea (`id`, `name`, `topic`, `fields`) |
-| PUT    | `/api/devices/:id` | Actualiza (`name`, `topic`, `fields`)  |
-| DELETE | `/api/devices/:id` | Elimina                                |
+| Method | Route              | Description                              |
+| ------ | ------------------ | ---------------------------------------- |
+| GET    | `/api/devices`     | Lists devices                            |
+| GET    | `/api/devices/:id` | Gets one device                          |
+| POST   | `/api/devices`     | Creates one (`id`, `name`, `topic`, `fields`) |
+| PUT    | `/api/devices/:id` | Updates one (`name`, `topic`, `fields`)  |
+| DELETE | `/api/devices/:id` | Deletes one                              |
 
-El seed (`npm run seed`) crea o actualiza los dispositivos definidos en `backend/src/scripts/seed.ts`; reemplaza el ejemplo por los del proyecto.
+The seed (`npm run seed`) creates or updates the devices defined in `backend/src/scripts/seed.ts`; replace the example with your project's devices.
 
-Los cambios hechos por la API se aplican a las suscripciones MQTT al instante. Los hechos desde otro proceso (el seed o ediciones directas en MongoDB) los toma el backend en menos de 30 segundos, sin reiniciarlo.
+Changes made through the API are applied to the MQTT subscriptions immediately. Changes made from another process (the seed or direct edits in MongoDB) are picked up by the backend in under 30 seconds, without restarting it.
 
-### Eventos de Socket.IO
+### Socket.IO events
 
-| Dirección          | Evento            | Datos                                                                                             |
-| ------------------ | ----------------- | ------------------------------------------------------------------------------------------------- |
-| cliente → servidor | `join-device`     | `deviceId`, ack `{ ok: true }` o `{ ok: false, error }`                                           |
-| cliente → servidor | `leave-device`    | `deviceId`                                                                                        |
-| cliente → servidor | `get-mqtt-status` | ack `{ connected }`                                                                               |
-| servidor → cliente | `device-reading`  | `{ deviceId, timestamp, receivedAt, values }` (la lectura inicial al unirse lleva además `ageMs`) |
-| servidor → cliente | `mqtt-status`     | `{ connected }`: conexión del backend con el broker, al conectar y en cada cambio                 |
+| Direction        | Event             | Data                                                                                              |
+| ---------------- | ----------------- | ------------------------------------------------------------------------------------------------- |
+| client → server  | `join-device`     | `deviceId`, ack `{ ok: true }` or `{ ok: false, error }`                                          |
+| client → server  | `leave-device`    | `deviceId`                                                                                        |
+| client → server  | `get-mqtt-status` | ack `{ connected }`                                                                               |
+| server → client  | `device-reading`  | `{ deviceId, timestamp, receivedAt, values }` (the initial reading on join also includes `ageMs`) |
+| server → client  | `mqtt-status`     | `{ connected }`: the backend's connection to the broker, on connect and on every change           |
 
-`receivedAt` es la hora del servidor al recibir la lectura (`timestamp` puede venir del PLC, cuyo reloj puede estar desfasado). El dashboard muestra el estado del servidor y del broker, y marca cada dispositivo como **En línea**, **Sin datos** (si pasan más de `VITE_DEVICE_TIMEOUT` segundos sin lecturas, 60 por defecto) o **Esperando datos**. `/api/health` incluye `mqtt: "connected" | "disconnected"`.
+`receivedAt` is the server time when the reading was received (`timestamp` may come from the PLC, whose clock may drift). The dashboard shows the server and broker status, and marks each device as **En línea** (online), **Sin datos** (no data — more than `VITE_DEVICE_TIMEOUT` seconds without readings, 60 by default) or **Esperando datos** (waiting for data). `/api/health` includes `mqtt: "connected" | "disconnected"`.
 
-Cualquier usuario autenticado puede ver cualquier dispositivo; solo se valida que el dispositivo exista.
+Any authenticated user can see any device; the only check is that the device exists.
 
-### API de autenticación
+### Authentication API
 
-Todas bajo `/api/auth`. Las marcadas con 🔒 requieren token; las marcadas con ⏱ tienen rate limit (20 peticiones cada 15 min por IP).
+All routes live under `/api/auth`. **Auth** marks routes that require a token; **Limit** marks routes with rate limiting (20 requests per 15 minutes per IP).
 
-| Método | Ruta                        | Descripción                                       |
-| ------ | --------------------------- | ------------------------------------------------- |
-| POST   | `/create-account` ⏱         | Registro; envía código de confirmación por correo |
-| POST   | `/confirm-account` ⏱        | Confirma la cuenta con el código de 6 dígitos     |
-| POST   | `/request-code` ⏱           | Reenvía el código de confirmación                 |
-| POST   | `/login` ⏱                  | Devuelve el JWT (texto plano)                     |
-| POST   | `/forgot-password` ⏱        | Envía código para restablecer la contraseña       |
-| POST   | `/validate-token` ⏱         | Valida el código de restablecimiento              |
-| POST   | `/update-password/:token` ⏱ | Define la nueva contraseña con el código          |
-| GET    | `/user` 🔒                  | Usuario actual                                    |
-| PUT    | `/profile` 🔒               | Actualiza nombre y email                          |
-| POST   | `/update-password` 🔒       | Cambia la contraseña (pide la actual)             |
-| POST   | `/check-password` 🔒 ⏱      | Verifica la contraseña actual                     |
+| Method | Route                     | Auth | Limit | Description                                    |
+| ------ | ------------------------- | :--: | :---: | ---------------------------------------------- |
+| POST   | `/create-account`         |      |   ✓   | Sign-up; emails a confirmation code            |
+| POST   | `/confirm-account`        |      |   ✓   | Confirms the account with the 6-digit code     |
+| POST   | `/request-code`           |      |   ✓   | Resends the confirmation code                  |
+| POST   | `/login`                  |      |   ✓   | Returns the JWT (plain text)                   |
+| POST   | `/forgot-password`        |      |   ✓   | Emails a password reset code                   |
+| POST   | `/validate-token`         |      |   ✓   | Validates the reset code                       |
+| POST   | `/update-password/:token` |      |   ✓   | Sets the new password using the code           |
+| GET    | `/user`                   |  ✓   |       | Current user                                   |
+| PUT    | `/profile`                |  ✓   |       | Updates name and email                         |
+| POST   | `/update-password`        |  ✓   |       | Changes the password (asks for the current one) |
+| POST   | `/check-password`         |  ✓   |   ✓   | Verifies the current password                  |
 
-Los códigos de confirmación y de recuperación expiran a los 10 minutos (índice TTL de MongoDB). Errores de negocio: `{ error }`; errores de validación: `{ errors: [{ msg, ... }] }`.
+Confirmation and recovery codes expire after 10 minutes (MongoDB TTL index). Business errors: `{ error }`; validation errors: `{ errors: [{ msg, ... }] }`.
 
 ---
 
-## Estructura
+## Project structure
 
 ```
 .
 ├── backend/
 │   ├── src/
-│   │   ├── config/        env.ts (validación de variables) · db · cors · mailer
+│   │   ├── config/        env.ts (variable validation) · db · cors · mailer
 │   │   ├── controllers/   AuthController · DeviceController
-│   │   ├── emails/        plantillas de correo
+│   │   ├── emails/        email templates
 │   │   ├── middleware/    auth (JWT) · socketAuth · rateLimit · validation · errorHandler
 │   │   ├── models/        User · Token · Device
 │   │   ├── routes/        authRoutes · deviceRoutes
-│   │   ├── services/      mqtt/ (suscripciones y parseo) · websocket/ (Socket.IO y rooms)
+│   │   ├── services/      mqtt/ (subscriptions and parsing) · websocket/ (Socket.IO and rooms)
 │   │   ├── scripts/       seed.ts
-│   │   ├── server.ts      crea la app Express (sin abrir el puerto, para tests)
-│   │   └── index.ts       arranque: MongoDB, HTTP, Socket.IO, MQTT y apagado ordenado
+│   │   ├── server.ts      creates the Express app (without opening the port, for tests)
+│   │   └── index.ts       startup: MongoDB, HTTP, Socket.IO, MQTT and graceful shutdown
 │   ├── tests/             Vitest + supertest
 │   └── Dockerfile
 ├── frontend/
-│   ├── public/            favicon · theme-init.js (tema antes de pintar)
+│   ├── public/            favicon · theme-init.js (theme applied before first paint)
 │   └── src/
 │       ├── api/           AuthAPI · DeviceAPI · errors
-│       ├── components/    AppSidebar · AppLogo · NavUser · PageHeader · auth/ (piezas de formulario) · devices/ · loading/ (carga) · ui/ (shadcn)
+│       ├── components/    AppSidebar · AppLogo · NavUser · PageHeader · auth/ (form pieces) · devices/ · loading/ · ui/ (shadcn)
 │       ├── context/       SocketContext · SocketProvider
 │       ├── hooks/         useAuth · useDeviceReadings · useLogout · useTheme
 │       ├── layouts/       AppLayout (sidebar) · AuthLayout
 │       ├── lib/           axios · socket · config · utils
 │       ├── views/         DashboardView · ProfileView · auth/
-│       └── router.tsx     rutas con carga diferida
+│       └── router.tsx     lazy-loaded routes
 ├── docker/
-│   ├── nginx/             Dockerfile de la imagen web, plantillas y snippets
-│   ├── certbot/           script de emisión/renovación
-│   ├── mosquitto/         configuraciones dev/prod, acl.example, auth/ y certs/ (no versionados)
-│   └── mongo/             creación del usuario de la aplicación
-├── docker-compose.yml       infraestructura de desarrollo
-├── docker-compose.prod.yml  stack de producción
-└── package.json             scripts que orquestan ambos proyectos
+│   ├── nginx/             web image Dockerfile, templates and snippets
+│   ├── certbot/           issue/renewal script
+│   ├── mosquitto/         dev/prod configs, acl.example, auth/ and certs/ (not versioned)
+│   └── mongo/             application user creation
+├── docker-compose.yml       development infrastructure
+├── docker-compose.prod.yml  production stack
+└── package.json             scripts that orchestrate both projects
 ```
 
 ---
 
-## Desarrollo
+## Development
 
-### Requisitos
+### Requirements
 
-- Node.js 24 o superior
-- Docker Desktop (o Docker Engine + Compose) para MongoDB, Mosquitto y Mailpit
+- Node.js 24 or later
+- Docker Desktop (or Docker Engine + Compose) for MongoDB, Mosquitto and Mailpit
 
-### Primeros pasos
+### Getting started
 
 ```bash
 npm run install:all
@@ -185,13 +191,13 @@ cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env.local
 ```
 
-En `backend/.env` cambia `JWT_SECRET` por una cadena aleatoria de al menos 32 caracteres. El resto de valores por defecto ya apuntan a los servicios de Docker.
+In `backend/.env`, change `JWT_SECRET` to a random string of at least 32 characters. The remaining defaults already point to the Docker services.
 
 ```bash
 npm run infra:up
 ```
 
-> Si ya tienes MongoDB instalado en tu equipo (por ejemplo como servicio de Windows) el puerto 27017 estará ocupado y el contenedor `mongo` no arrancará. Puedes usar tu MongoDB local (el `DATABASE_URL` por defecto ya apunta a `localhost:27017`) y levantar solo el resto con `docker compose up -d mosquitto mailpit`, o detener el servicio local.
+> If MongoDB is already installed on your machine (for example as a Windows service), port 27017 will be taken and the `mongo` container won't start. You can use your local MongoDB (the default `DATABASE_URL` already points to `localhost:27017`) and start only the rest with `docker compose up -d mosquitto mailpit`, or stop the local service.
 
 ```bash
 npm run seed
@@ -202,100 +208,100 @@ npm run dev
 ```
 
 - Frontend: http://localhost:5173
-- Backend: http://localhost:3000 (health check en `/api/health`)
-- Mailpit (bandeja de los correos de desarrollo): http://localhost:8025
+- Backend: http://localhost:3000 (health check at `/api/health`)
+- Mailpit (inbox for development emails): http://localhost:8025
 
-Al registrarte, el código de confirmación llega a Mailpit.
+When you sign up, the confirmation code arrives in Mailpit.
 
-### Probar una lectura
+### Send a test reading
 
-Con el dispositivo de ejemplo del seed, publica un mensaje desde el contenedor de Mosquitto:
+With the seed's example device, publish a message from the Mosquitto container:
 
 ```bash
 docker compose exec mosquitto mosquitto_pub -t planta/demo-001 -m '{"temperatura": 24.8, "presion": 1.1, "flujo": 12.5, "en_marcha": true}'
 ```
 
-### Scripts (desde la raíz)
+### Scripts (from the root)
 
-| Script                | Qué hace                                                              |
-| --------------------- | --------------------------------------------------------------------- |
-| `npm run install:all` | Instala dependencias de la raíz, backend y frontend                   |
-| `npm run dev`         | Backend (`tsx watch`) y frontend (Vite) en paralelo                   |
-| `npm run build`       | Compila backend y frontend                                            |
-| `npm run lint`        | ESLint en ambos proyectos                                             |
-| `npm run typecheck`   | Verificación de tipos en ambos proyectos                              |
-| `npm test`            | Tests (Vitest) en ambos proyectos                                     |
-| `npm run format`      | Formatea todo con Prettier (`format:check` solo verifica)             |
-| `npm run seed`        | Crea/actualiza los dispositivos del seed                              |
-| `npm run infra:up`    | Levanta MongoDB, Mosquitto y Mailpit (`infra:down` los detiene)       |
-| `npm run prod:up`     | Construye y levanta el stack de producción (`prod:down`, `prod:logs`) |
+| Script                | What it does                                                         |
+| --------------------- | -------------------------------------------------------------------- |
+| `npm run install:all` | Installs root, backend and frontend dependencies                     |
+| `npm run dev`         | Backend (`tsx watch`) and frontend (Vite) in parallel                |
+| `npm run build`       | Builds backend and frontend                                          |
+| `npm run lint`        | ESLint in both projects                                              |
+| `npm run typecheck`   | Type checking in both projects                                       |
+| `npm test`            | Tests (Vitest) in both projects                                      |
+| `npm run format`      | Formats everything with Prettier (`format:check` only verifies)      |
+| `npm run seed`        | Creates/updates the seed devices                                     |
+| `npm run infra:up`    | Starts MongoDB, Mosquitto and Mailpit (`infra:down` stops them)      |
+| `npm run prod:up`     | Builds and starts the production stack (`prod:down`, `prod:logs`)    |
 
-Cada proyecto tiene además sus propios scripts (`npm run <script> --prefix backend`). Para un solo archivo de tests: `npx vitest run tests/mqtt.test.ts` dentro de `backend/` (o la ruta equivalente en `frontend/`).
+Each project also has its own scripts (`npm run <script> --prefix backend`). To run a single test file: `npx vitest run tests/mqtt.test.ts` inside `backend/` (or the equivalent path in `frontend/`).
 
-### Variables de entorno de desarrollo
+### Development environment variables
 
-`backend/.env` (se valida al arrancar; si falta o es inválida alguna, el servidor indica cuál y se detiene):
+`backend/.env` (validated on startup; if any is missing or invalid, the server reports which one and stops):
 
-| Variable                                                                  | Descripción                                                      |
+| Variable                                                                  | Description                                                      |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `NODE_ENV`                                                                | `development` · `production` · `test`                            |
-| `PORT`                                                                    | Puerto HTTP (3000)                                               |
-| `FRONTEND_URL`                                                            | Origen permitido por CORS y base de los enlaces de los correos   |
-| `TRUST_PROXY`                                                             | Proxies delante del backend (0 en desarrollo, 1 detrás de Nginx) |
-| `DATABASE_URL`                                                            | URI de MongoDB                                                   |
-| `JWT_SECRET`                                                              | Secreto para firmar los JWT (mín. 32 caracteres)                 |
-| `JWT_EXPIRES_IN`                                                          | Duración del token (`1d`, `12h`...)                              |
-| `MQTT_URL`                                                                | `mqtt://`, `mqtts://`, `ws://` o `wss://`                        |
-| `MQTT_USER` / `MQTT_PASSWORD`                                             | Credenciales del broker (vacías en desarrollo)                   |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | Servidor SMTP                                                    |
-| `MAIL_FROM`                                                               | Remitente de los correos                                         |
+| `PORT`                                                                    | HTTP port (3000)                                                 |
+| `FRONTEND_URL`                                                            | Origin allowed by CORS and base URL for the links in emails      |
+| `TRUST_PROXY`                                                             | Proxies in front of the backend (0 in development, 1 behind Nginx) |
+| `DATABASE_URL`                                                            | MongoDB URI                                                      |
+| `JWT_SECRET`                                                              | Secret used to sign JWTs (min. 32 characters)                    |
+| `JWT_EXPIRES_IN`                                                          | Token lifetime (`1d`, `12h`...)                                  |
+| `MQTT_URL`                                                                | `mqtt://`, `mqtts://`, `ws://` or `wss://`                       |
+| `MQTT_USER` / `MQTT_PASSWORD`                                             | Broker credentials (empty in development)                        |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | SMTP server                                                      |
+| `MAIL_FROM`                                                               | Email sender                                                     |
 
-`frontend/.env.local` (se incrustan en el build):
+`frontend/.env.local` (embedded in the build):
 
-| Variable               | Descripción                                                                                                                            |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_APP_NAME`        | Nombre en el login, el sidebar y el título de la pestaña                                                                               |
-| `VITE_APP_DESCRIPTION` | Descripción bajo el nombre en el login (por defecto "Monitoreo en tiempo real")                                                        |
-| `VITE_APP_LOGO`        | Ruta del logo del cliente dentro de `frontend/public` (p. ej. `/logo.svg`); vacío = icono genérico                                     |
-| `VITE_BRAND_COLOR`     | Color de marca (cualquier color CSS); vacío = azul. Los hex van entre comillas (`"#185fa5"`): sin ellas el `#` se toma como comentario |
-| `VITE_FOOTER_TEXT`     | Pie del login; `{year}` se reemplaza por el año; vacío = sin pie                                                                       |
-| `VITE_API_URL`         | URL de la API, incluye `/api`                                                                                                          |
-| `VITE_WS_URL`          | URL de Socket.IO; vacía = mismo origen que el frontend                                                                                 |
-
----
-
-## Adaptar la plantilla a un proyecto nuevo
-
-1. Personaliza la marca en `frontend/.env.local` (y su equivalente sin `VITE_` en `.env.production`): nombre (`VITE_APP_NAME`), descripción, color (`VITE_BRAND_COLOR="#185fa5"`, con comillas) y pie del login. Para el logo, copia el archivo a `frontend/public/` (por ejemplo `logo.svg`) y pon su ruta en `VITE_APP_LOGO=/logo.svg`. El logo se muestra sobre un fondo blanco en el login y en el sidebar; SVG o PNG con fondo transparente funcionan mejor. Cambia también el remitente `MAIL_FROM` del backend. Las fuentes (Inter para el texto y Plus Jakarta Sans para los títulos) van incluidas en la app; para cambiarlas instala otro paquete de `@fontsource-variable`, impórtalo en `main.tsx` y edita `--font-sans`/`--font-heading` en `index.css`.
-2. Define tus dispositivos en `backend/src/scripts/seed.ts` o con la API, y haz que los PLC publiquen en el formato de payload descrito arriba.
-3. Agrega vistas en `frontend/src/views/`, su ruta en `router.tsx` y su entrada en el grupo que corresponda de `NAV_GROUPS` en `components/AppSidebar.tsx`. Empieza cada vista con `<PageHeader icon={...} title="..." description="..." />`. Mientras se descarga, la vista muestra `ViewSkeleton`; para los datos de la API crea un esqueleto con la forma del contenido (como `DeviceCardSkeleton`).
-4. Agrega componentes de shadcn/ui con `npx shadcn add <componente>` dentro de `frontend/` (quedan en `components/ui/`).
-5. Para nuevos recursos del backend sigue el patrón modelo → controlador → rutas (con `express-validator` + `handleInputErrors`) y móntalos en `server.ts`.
-6. Si el proyecto necesita permisos por dispositivo, la validación va en el handler `join-device` de `services/websocket/index.ts` y en `deviceRoutes.ts`.
+| Variable               | Description                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_APP_NAME`        | Name shown on the login page, the sidebar and the tab title                                                                         |
+| `VITE_APP_DESCRIPTION` | Description under the name on the login page (defaults to "Monitoreo en tiempo real")                                               |
+| `VITE_APP_LOGO`        | Path to the client's logo inside `frontend/public` (e.g. `/logo.svg`); empty = generic icon                                         |
+| `VITE_BRAND_COLOR`     | Brand color (any CSS color); empty = blue. Hex values go in quotes (`"#185fa5"`): without them the `#` is read as a comment         |
+| `VITE_FOOTER_TEXT`     | Login footer; `{year}` is replaced with the current year; empty = no footer                                                         |
+| `VITE_API_URL`         | API URL, including `/api`                                                                                                           |
+| `VITE_WS_URL`          | Socket.IO URL; empty = same origin as the frontend                                                                                  |
 
 ---
 
-## Producción
+## Adapting the template to a new project
 
-Todo corre en Docker: Nginx sirve el frontend y hace de proxy de `/api` y `/socket.io` hacia el backend. MongoDB y el backend no se publican fuera del servidor. Mosquitto expone 1883 (red local, sin TLS) y 8883 (TLS); ambos exigen usuario y contraseña.
+1. Customize the branding in `frontend/.env.local` (and its equivalent without `VITE_` in `.env.production`): name (`VITE_APP_NAME`), description, color (`VITE_BRAND_COLOR="#185fa5"`, with quotes) and login footer. For the logo, copy the file into `frontend/public/` (for example `logo.svg`) and set its path in `VITE_APP_LOGO=/logo.svg`. The logo is shown on a white background on the login page and in the sidebar; SVG or PNG with a transparent background work best. Also change the backend's `MAIL_FROM` sender. The fonts (Inter for text and Plus Jakarta Sans for headings) ship with the app; to change them, install another `@fontsource-variable` package, import it in `main.tsx` and edit `--font-sans`/`--font-heading` in `index.css`.
+2. Define your devices in `backend/src/scripts/seed.ts` or through the API, and have the PLCs publish using the payload format described above.
+3. Add views in `frontend/src/views/`, their route in `router.tsx` and their entry in the matching group of `NAV_GROUPS` in `components/AppSidebar.tsx`. Start each view with `<PageHeader icon={...} title="..." description="..." />`. While it downloads, the view shows `ViewSkeleton`; for API data, create a skeleton shaped like the content (like `DeviceCardSkeleton`).
+4. Add shadcn/ui components with `npx shadcn add <component>` inside `frontend/` (they land in `components/ui/`).
+5. For new backend resources, follow the model → controller → routes pattern (with `express-validator` + `handleInputErrors`) and mount them in `server.ts`.
+6. If the project needs per-device permissions, the check goes in the `join-device` handler in `services/websocket/index.ts` and in `deviceRoutes.ts`.
 
-### Modos de acceso web (`TLS_MODE`)
+---
 
-| Modo          | Cuándo usarlo                                                               | Qué hace                                                                                                                          |
-| ------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `none`        | Red local (LAN) del cliente, sin certificados. **Es el valor por defecto.** | Solo HTTP en el puerto 80. Sin HSTS ni certbot.                                                                                   |
-| `custom`      | LAN con certificados propios (p. ej. de la CA corporativa del cliente)      | HTTPS con `docker/nginx/certs/server.crt` y `server.key`; HTTP redirige a HTTPS.                                                  |
-| `letsencrypt` | Servidor accesible desde internet con dominio público                       | HTTPS con Let's Encrypt (servicio certbot). Arranca en HTTP, obtiene el certificado y cambia a HTTPS sola; renovación automática. |
+## Production
 
-En cualquier modo la app funciona con cualquier IP o nombre con el que se acceda al servidor (`http://192.168.1.50`, `http://servidor-planta`...). `PUBLIC_URL` solo define la URL que aparece en los correos.
+Everything runs in Docker: Nginx serves the frontend and proxies `/api` and `/socket.io` to the backend. MongoDB and the backend are not exposed outside the server. Mosquitto exposes 1883 (local network, no TLS) and 8883 (TLS); both require a username and password.
 
-Con `none`, la contraseña del login y el token viajan sin cifrar por la red local, y los navegadores muestran "No seguro" en el formulario de acceso. Es lo habitual en redes de planta aisladas; si la política del cliente exige cifrado, usa `custom`.
+### Web access modes (`TLS_MODE`)
 
-### 1. Requisitos del servidor
+| Mode          | When to use it                                                              | What it does                                                                                                                       |
+| ------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `none`        | The client's local network (LAN), without certificates. **This is the default.** | HTTP only on port 80. No HSTS or certbot.                                                                                     |
+| `custom`      | LAN with its own certificates (e.g. from the client's corporate CA)         | HTTPS with `docker/nginx/certs/server.crt` and `server.key`; HTTP redirects to HTTPS.                                              |
+| `letsencrypt` | Server reachable from the internet with a public domain                     | HTTPS with Let's Encrypt (certbot service). Starts on HTTP, obtains the certificate and switches to HTTPS on its own; automatic renewal. |
 
-- Linux con Docker Engine y el plugin Compose.
-- Puertos abiertos en el firewall: 80 (y 443 con `custom` o `letsencrypt`) para la web, 1883 hacia la red de planta y 8883 si hay PLC fuera de ella.
-- Solo con `letsencrypt`: un dominio público con registro DNS A/AAAA apuntando al servidor y el puerto 80 accesible desde internet.
+In every mode the app works with any IP or hostname used to reach the server (`http://192.168.1.50`, `http://servidor-planta`...). `PUBLIC_URL` only sets the URL shown in emails.
+
+With `none`, the login password and the token travel unencrypted over the local network, and browsers show "Not secure" on the login form. This is common on isolated plant networks; if the client's policy requires encryption, use `custom`.
+
+### 1. Server requirements
+
+- Linux with Docker Engine and the Compose plugin.
+- Open firewall ports: 80 (and 443 with `custom` or `letsencrypt`) for the web, 1883 towards the plant network and 8883 if there are PLCs outside it.
+- `letsencrypt` only: a public domain with a DNS A/AAAA record pointing to the server and port 80 reachable from the internet.
 
 ### 2. Variables
 
@@ -304,11 +310,11 @@ cp .env.production.example .env.production
 chmod 600 .env.production
 ```
 
-Completa los valores: `TLS_MODE`, `PUBLIC_URL` y los secretos. Usa contraseñas aleatorias sin caracteres especiales de URL (`openssl rand -hex 24`), porque las de MongoDB se insertan en la URI de conexión. Con `letsencrypt` descomenta `COMPOSE_PROFILES=letsencrypt` y define `DOMAIN` y `CERTBOT_EMAIL`.
+Fill in the values: `TLS_MODE`, `PUBLIC_URL` and the secrets. Use random passwords without URL special characters (`openssl rand -hex 24`), because the MongoDB ones are inserted into the connection URI. With `letsencrypt`, uncomment `COMPOSE_PROFILES=letsencrypt` and set `DOMAIN` and `CERTBOT_EMAIL`.
 
-### 3. Certificado web (solo `TLS_MODE=custom`)
+### 3. Web certificate (`TLS_MODE=custom` only)
 
-Coloca el certificado (cadena completa) y su clave en `docker/nginx/certs/` con estos nombres:
+Place the certificate (full chain) and its key in `docker/nginx/certs/` with these names:
 
 ```bash
 cp ruta/al/certificado.crt docker/nginx/certs/server.crt
@@ -316,11 +322,11 @@ cp ruta/a/la/clave.key docker/nginx/certs/server.key
 chmod 600 docker/nginx/certs/server.key
 ```
 
-El certificado debe incluir la IP o el nombre con el que se accede (campo SAN) y los equipos de los usuarios deben confiar en la CA que lo firmó. Si faltan los archivos, el contenedor `web` no arranca y su log lo indica. Al reemplazarlos, reinicia Nginx con `docker compose -f docker-compose.prod.yml --env-file .env.production restart web`.
+The certificate must include the IP or hostname used to reach the server (SAN field), and the users' machines must trust the CA that signed it. If the files are missing, the `web` container won't start and its log says so. When replacing them, restart Nginx with `docker compose -f docker-compose.prod.yml --env-file .env.production restart web`.
 
-### 4. Mosquitto: usuarios, permisos y certificados
+### 4. Mosquitto: users, permissions and certificates
 
-Usuarios (uno para el backend, que debe coincidir con `MQTT_USER`/`MQTT_PASSWORD`, y uno por PLC). El primero con `-c` crea el archivo:
+Users (one for the backend, which must match `MQTT_USER`/`MQTT_PASSWORD`, and one per PLC). The first one, with `-c`, creates the file:
 
 ```bash
 docker run --rm -it -v "$PWD/docker/mosquitto/auth:/mosquitto/auth" eclipse-mosquitto:2.1-alpine mosquitto_passwd -c /mosquitto/auth/passwd backend
@@ -330,15 +336,15 @@ docker run --rm -it -v "$PWD/docker/mosquitto/auth:/mosquitto/auth" eclipse-mosq
 docker run --rm -it -v "$PWD/docker/mosquitto/auth:/mosquitto/auth" eclipse-mosquitto:2.1-alpine mosquitto_passwd /mosquitto/auth/passwd plc-demo-001
 ```
 
-Permisos por topic: copia y edita el ejemplo.
+Per-topic permissions: copy and edit the example.
 
 ```bash
 cp docker/mosquitto/acl.example docker/mosquitto/auth/acl
 ```
 
-Certificados TLS propios para el puerto 8883: coloca `server.crt` (cadena completa) y `server.key` en `docker/mosquitto/certs/`. Si los PLC verifican el servidor, deben confiar en la CA que firmó ese certificado. Mosquitto los exige aunque no uses el puerto 8883.
+Own TLS certificates for port 8883: place `server.crt` (full chain) and `server.key` in `docker/mosquitto/certs/`. If the PLCs verify the server, they must trust the CA that signed that certificate. Mosquitto requires them even if you don't use port 8883.
 
-El contenedor corre con el usuario `1883` de la imagen, así que esos archivos deben ser legibles por él:
+The container runs as the image's `1883` user, so those files must be readable by it:
 
 ```bash
 sudo chown -R 1883:1883 docker/mosquitto/auth docker/mosquitto/certs
@@ -348,28 +354,28 @@ sudo chown -R 1883:1883 docker/mosquitto/auth docker/mosquitto/certs
 sudo chmod 600 docker/mosquitto/auth/* docker/mosquitto/certs/server.key
 ```
 
-### 5. Levantar
+### 5. Start
 
 ```bash
 npm run prod:up
 ```
 
-(equivale a `docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build`; no requiere Node en el servidor si usas el comando de Docker directamente).
+(equivalent to `docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build`; Node is not needed on the server if you use the Docker command directly).
 
-Con `letsencrypt`, en el primer arranque Nginx sirve solo HTTP, certbot obtiene el certificado por el reto HTTP-01 y en menos de un minuto Nginx cambia solo a HTTPS. Las renovaciones son automáticas (certbot revisa cada 12 h y Nginx recarga cada 6 h). Para probar sin gastar el límite de emisiones de Let's Encrypt usa `CERTBOT_STAGING=true` y, al terminar, borra el volumen `automatizacion_letsencrypt` antes de volver a `false`. El servicio certbot acepta los términos de servicio de Let's Encrypt al emitir.
+With `letsencrypt`, on first start Nginx serves HTTP only, certbot obtains the certificate through the HTTP-01 challenge and in under a minute Nginx switches to HTTPS on its own. Renewals are automatic (certbot checks every 12 h and Nginx reloads every 6 h). To test without using up Let's Encrypt's issuance limit, use `CERTBOT_STAGING=true` and, when done, delete the `automatizacion_letsencrypt` volume before switching back to `false`. The certbot service accepts Let's Encrypt's terms of service when issuing.
 
-Crear los dispositivos en producción:
+Create the devices in production:
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.production exec backend node dist/scripts/seed.js
 ```
 
-### Medidas de seguridad incluidas
+### Built-in security measures
 
-- **Red:** solo se publican 80/443 y 1883/8883. MongoDB está en una red interna sin salida a internet; el backend solo es accesible a través de Nginx.
-- **Contenedores:** sistema de archivos de solo lectura, `cap_drop: ALL` (solo se añaden las capacidades estrictamente necesarias), `no-new-privileges`, usuario no root en backend y Mosquitto, imágenes con versión fija, health checks, límites de memoria y rotación de logs.
-- **Nginx:** CSP estricta (`script-src 'self'`), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, sin versión en las cabeceras, rate limit en `/api` y tamaño máximo de body. Con HTTPS, además TLS 1.2/1.3 y HSTS (la cabecera HSTS nunca se envía sobre HTTP).
-- **Backend:** helmet, CORS que solo acepta el mismo origen (frontend servido por Nginx) o `FRONTEND_URL`, rate limit en autenticación, validación de todas las entradas, variables de entorno validadas al arrancar, contraseñas con bcrypt, errores internos sin detalles hacia el cliente y apagado ordenado.
-- **MongoDB:** autenticación obligatoria; el backend usa un usuario con permisos solo sobre su base (el root solo se usa para inicializar).
-- **Mosquitto:** sin acceso anónimo, contraseñas con hash, ACL por usuario/topic y TLS en el puerto externo.
-- **Secretos:** `.env.production`, usuarios y certificados de Mosquitto y certificados de Nginx están en `.gitignore` y fuera del contexto de build de las imágenes.
+- **Network:** only 80/443 and 1883/8883 are published. MongoDB sits on an internal network with no internet access; the backend is only reachable through Nginx.
+- **Containers:** read-only file system, `cap_drop: ALL` (only strictly necessary capabilities are added back), `no-new-privileges`, non-root user in backend and Mosquitto, pinned image versions, health checks, memory limits and log rotation.
+- **Nginx:** strict CSP (`script-src 'self'`), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, no version in headers, rate limiting on `/api` and a maximum body size. With HTTPS, also TLS 1.2/1.3 and HSTS (the HSTS header is never sent over HTTP).
+- **Backend:** helmet, CORS that only accepts the same origin (frontend served by Nginx) or `FRONTEND_URL`, rate limiting on authentication, validation of every input, environment variables validated on startup, bcrypt passwords, internal errors without details to the client, and graceful shutdown.
+- **MongoDB:** authentication required; the backend uses a user with permissions on its own database only (root is used only for initialization).
+- **Mosquitto:** no anonymous access, hashed passwords, per-user/topic ACL and TLS on the external port.
+- **Secrets:** `.env.production`, Mosquitto users and certificates, and Nginx certificates are in `.gitignore` and outside the image build context.

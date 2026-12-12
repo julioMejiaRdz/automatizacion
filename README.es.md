@@ -12,6 +12,20 @@ Incluye autenticación completa (registro, confirmación por correo, recuperaci�
 
 ---
 
+## En producción
+
+Dashboard de análisis de extracción de agua de un proyecto en producción construido sobre esta plantilla (datos del cliente anonimizados).
+
+<p align="center">
+  <img src="./docs/screenshot-1.png" width="100%" alt="Vista de análisis de extracción: filtros rápidos por periodo e indicadores" />
+</p>
+
+<p align="center">
+  <img src="./docs/screenshot-2.png" width="100%" alt="Gráfico de volumen por día, distribución por día de la semana y registro de extracciones" />
+</p>
+
+---
+
 ## Stack
 
 | Capa          | Tecnología                                                                            |

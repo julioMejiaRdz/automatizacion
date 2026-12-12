@@ -12,6 +12,20 @@ It includes full authentication (sign-up, email confirmation, password recovery,
 
 ---
 
+## In production
+
+A water-extraction analytics dashboard from a production project built on this template (client data anonymized).
+
+<p align="center">
+  <img src="./docs/screenshot-1.png" width="100%" alt="Extraction analysis view: quick period filters and KPI cards" />
+</p>
+
+<p align="center">
+  <img src="./docs/screenshot-2.png" width="100%" alt="Daily volume chart, weekday breakdown and extraction log" />
+</p>
+
+---
+
 ## Stack
 
 | Layer       | Technology                                                                         |
